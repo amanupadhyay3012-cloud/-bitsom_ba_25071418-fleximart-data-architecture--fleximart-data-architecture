@@ -1,0 +1,293 @@
+/************************************************************
+ MongoDB Operations for FlexiMart Product Catalog
+ File: mongodb_operations.js
+ Description:
+ - Loads product data into MongoDB
+ - Performs queries, updates, and aggregations
+************************************************************/
+
+// Switch to FlexiMart database
+use fleximart;
+
+
+/* =========================================================
+   Operation 1: Load Data
+   Import the provided JSON file into collection 'products'
+   (Run this command in MongoDB shell / terminal)
+   ========================================================= */
+
+// Command to be executed in terminal (not inside JS file):
+// mongoimport --db fleximart --collection products --file products_catalog.json --jsonArray
+
+
+
+/* =========================================================
+   Operation 2: Basic Query
+   Find all products in "Electronics" category
+   with price less than 50000
+   Return only: name, price, stock
+   ========================================================= */
+
+db.products.find(
+  {
+    category: "Electronics",
+    price: { $lt: 50000 }
+  },
+  {
+    _id: 0,
+    name: 1,
+    price: 1,
+    stock: 1
+  }
+);
+
+
+
+/* =========================================================
+   Operation 3: Review Analysis
+   Find all products that have average rating >= 4.0
+   Use aggregation to calculate average from reviews array
+   ========================================================= */
+
+db.products.aggregate([
+  { $unwind: "$reviews" },
+  {
+    $group: {
+      _id: "$name",
+      avg_rating: { $avg: "$reviews.rating" }
+    }
+  },
+  {
+    $match: {
+      avg_rating: { $gte: 4.0 }
+    }
+  },
+  {
+    $project: {
+      _id: 0,
+      product_name: "$_id",
+      avg_rating: { $round: ["$avg_rating", 2] }
+    }
+  }
+]);
+
+
+
+/* =========================================================
+   Operation 4: Update Operation
+   Add a new review to product "ELEC001"
+   ========================================================= */
+
+db.products.updateOne(
+  { product_id: "ELEC001" },
+  {
+    $push: {
+      reviews: {
+        user: "U999",
+        rating: 4,
+        comment: "Good value",
+        date: new Date()
+      }
+    }
+  }
+);
+
+
+
+/* =========================================================
+   Operation 5: Complex Aggregation
+   Calculate average price by category
+   Return: category, avg_price, product_count
+   Sort by avg_price descending
+   ========================================================= */
+
+db.products.aggregate([
+  {
+    $group: {
+      _id: "$category",
+      avg_price: { $avg: "$price" },
+      product_count: { $sum: 1 }
+    }
+  },
+  {
+    $project: {
+      _id: 0,
+      category: "$_id",
+      avg_price: { $round: ["$avg_price", 2] },
+      product_count: 1
+    }
+  },
+  {
+    $sort: { avg_price: -1 }
+  }
+]);
+# NoSQL Database Analysis for FlexiMart
+
+## Section A: Limitations of RDBMS (Relational Database Systems)
+
+Relational databases such as MySQL or PostgreSQL enforce a rigid, predefined schema, which makes them less suitable for highly diverse product catalogs. In FlexiMart’s case, different product types such as laptops, shoes, groceries, and electronics have completely different attributes. For example, laptops require specifications like RAM, processor, and storage, while shoes require size, color, and material. In an RDBMS, accommodating these differences typically requires adding many nullable columns or creating multiple specialized tables, which increases complexity and reduces maintainability.
+
+Frequent schema changes present another challenge. Every time a new product type or attribute is introduced, ALTER TABLE operations are required. These changes can be time-consuming, risk downtime, and impact existing queries and applications. Additionally, relational databases are not well-suited for storing nested or hierarchical data such as customer reviews with ratings, comments, and timestamps. Reviews must be split across multiple tables and joined at query time, increasing query complexity and reducing performance for read-heavy workloads.
+
+---
+
+## Section B: Benefits of Using MongoDB
+
+MongoDB addresses these challenges through its flexible, document-oriented data model. Instead of enforcing a fixed schema, MongoDB allows each product to be stored as a document with attributes specific to that product type. This means laptops can store RAM and processor fields, while shoes can store size and color, all within the same collection, without schema modifications.
+
+Embedded documents are another major advantage. Customer reviews can be stored directly inside the product document as an array of review objects, making it easy to retrieve a product along with all its reviews in a single query. This improves read performance and simplifies data modeling. MongoDB also supports horizontal scalability through sharding, allowing FlexiMart to distribute large volumes of product and review data across multiple servers. This makes MongoDB well-suited for handling rapid catalog growth and high traffic without significant performance degradation.
+
+---
+
+## Section C: Trade-offs of Using MongoDB
+
+One disadvantage of using MongoDB is weaker support for complex transactional operations compared to relational databases. While MongoDB supports transactions, they are generally less efficient and more complex than ACID transactions in MySQL, especially when spanning multiple collections. Another drawback is data consistency enforcement. MongoDB relies more on application-level validation, which increases the risk of inconsistent data if proper controls are not implemented. Additionally, complex analytical queries involving multiple joins are generally easier and more efficient in relational databases than in MongoDB.
+
+[
+  {
+    "product_id": "ELEC001",
+    "name": "Samsung Galaxy S21",
+    "category": "Electronics",
+    "price": 45999,
+    "stock": 150,
+    "specs": {
+      "ram": "8GB",
+      "storage": "128GB",
+      "processor": "Exynos"
+    },
+    "reviews": [
+      { "user": "U001", "rating": 5, "comment": "Excellent phone", "date": "2024-01-15" },
+      { "user": "U002", "rating": 4, "comment": "Good performance", "date": "2024-02-01" }
+    ]
+  },
+  {
+    "product_id": "ELEC002",
+    "name": "Dell Inspiron Laptop",
+    "category": "Electronics",
+    "price": 62999,
+    "stock": 60,
+    "specs": {
+      "ram": "16GB",
+      "storage": "512GB SSD",
+      "processor": "Intel i7"
+    },
+    "reviews": [
+      { "user": "U003", "rating": 5, "comment": "Very fast", "date": "2024-01-20" }
+    ]
+  },
+  {
+    "product_id": "ELEC003",
+    "name": "Sony Headphones",
+    "category": "Electronics",
+    "price": 1999,
+    "stock": 200,
+    "specs": {
+      "type": "Over-Ear",
+      "wireless": true
+    },
+    "reviews": [
+      { "user": "U004", "rating": 4, "comment": "Great sound", "date": "2024-02-10" }
+    ]
+  },
+  {
+    "product_id": "FASH001",
+    "name": "Nike Running Shoes",
+    "category": "Fashion",
+    "price": 3499,
+    "stock": 80,
+    "specs": {
+      "size": "9",
+      "color": "Black",
+      "material": "Mesh"
+    },
+    "reviews": [
+      { "user": "U005", "rating": 5, "comment": "Very comfortable", "date": "2024-01-25" }
+    ]
+  },
+  {
+    "product_id": "FASH002",
+    "name": "Adidas T-Shirt",
+    "category": "Fashion",
+    "price": 1299,
+    "stock": 150,
+    "specs": {
+      "size": "L",
+      "color": "Blue",
+      "fabric": "Cotton"
+    },
+    "reviews": [
+      { "user": "U006", "rating": 4, "comment": "Good quality", "date": "2024-02-05" }
+    ]
+  },
+  {
+    "product_id": "FASH003",
+    "name": "Puma Sneakers",
+    "category": "Fashion",
+    "price": 4599,
+    "stock": 70,
+    "specs": {
+      "size": "10",
+      "color": "White"
+    },
+    "reviews": [
+      { "user": "U007", "rating": 5, "comment": "Stylish and comfy", "date": "2024-03-01" }
+    ]
+  },
+  {
+    "product_id": "FASH004",
+    "name": "Levi's Jeans",
+    "category": "Fashion",
+    "price": 2999,
+    "stock": 120,
+    "specs": {
+      "size": "32",
+      "fit": "Slim"
+    },
+    "reviews": [
+      { "user": "U008", "rating": 4, "comment": "Nice fit", "date": "2024-03-10" }
+    ]
+  },
+  {
+    "product_id": "ELEC004",
+    "name": "Boat Earbuds",
+    "category": "Electronics",
+    "price": 1499,
+    "stock": 250,
+    "specs": {
+      "battery": "20h",
+      "wireless": true
+    },
+    "reviews": [
+      { "user": "U009", "rating": 4, "comment": "Worth the price", "date": "2024-03-12" }
+    ]
+  },
+  {
+    "product_id": "ELEC005",
+    "name": "HP Laptop",
+    "category": "Electronics",
+    "price": 52999,
+    "stock": 55,
+    "specs": {
+      "ram": "8GB",
+      "storage": "512GB SSD",
+      "processor": "Ryzen 5"
+    },
+    "reviews": [
+      { "user": "U010", "rating": 5, "comment": "Excellent laptop", "date": "2024-03-20" }
+    ]
+  },
+  {
+    "product_id": "FASH005",
+    "name": "Reebok Trackpants",
+    "category": "Fashion",
+    "price": 1899,
+    "stock": 110,
+    "specs": {
+      "size": "M",
+      "color": "Grey"
+    },
+    "reviews": [
+      { "user": "U011", "rating": 4, "comment": "Comfortable", "date": "2024-03-25" }
+    ]
+  }
+]
